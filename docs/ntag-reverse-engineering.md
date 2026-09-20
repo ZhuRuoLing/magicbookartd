@@ -164,3 +164,36 @@ Android 已暴露 Ndef 技术，证明当前射频侧可被系统识别为 NDEF 
 值得继续探索的是 GPIO 事件通知：将手机靠近/读取与中断关联后，可为 daemon 增加标签访问事件。但这仍需对照芯片文档或实测，不能仅凭一次 GPIO 边沿判断事件种类。
 
 未向设备发送未知控制码或配置写入；本轮仅做静态复核。
+
+## ST25DV04K 数据手册对照
+
+对照 STMicroelectronics `ST25DV04K/ST25DV16K/ST25DV64K` 数据手册后，当前设备**不是 ST25DV04K**，证据如下：
+
+| 项目 | 本机实测 | ST25DV04K 数据手册 | 结论 |
+| --- | --- | --- | --- |
+| RF 技术 | Android `NfcA` + `Ndef`，ISO/IEC 14443-3 Type A | ISO/IEC 15693 / NFC Forum Type 5；Android 应显示 NfcV | 明确不匹配 |
+| 容量 | NDEF 最大 868 字节，CC `E1 10 6D 00`，I²C 用户区 872 字节 | 4 Kbit = 512 字节用户存储 | 不匹配 |
+| I²C | 7-bit 从机 `0x57`；两字节地址，用户区从 `0x0000` 映射 | 数据手册要求 E2=0 的器件选择地址，具体地址由器件地址引脚/配置决定；系统区使用 E2=1 | 本机报文格式与其标准描述不吻合 |
+| RF UID | 7 字节 `1D:F3:BA:EA:03:00:10` | ST25DV UID 为 ISO 15693 8 字节 UID | 不匹配 |
+| RF 存储组织 | Type 2 TLV/NDEF，CC 位于 `0x000c` | Type 5/ISO15693 4-byte block 组织 | 不匹配 |
+
+ST25DV 系列虽然也有 I²C、RF 双接口、GPO 中断和 mailbox/FTM，功能概念相似，容易因为 ACPI 的 `NTAG` 名称而误判；但 RF 技术、容量、UID 长度和 CC 格式已经排除 ST25DV04K。当前设备更接近 Type 2 动态 NFC 标签或厂商定制兼容实现。
+
+比较依据：ST25DV04K 数据手册说明 I²C 用户存储为 512 字节、RF 使用 ISO/IEC 15693/Type 5、RF 按 4 字节块访问；本机 Android 与 I²C 实测结果见本文前述章节。没有使用 ST25DV 的配置/锁定位定义去解释本机地址，避免把相似的双接口特性当成型号证据。
+
+## FM11NT082C 对照（候选型号）
+
+用户给出的完整订货号为 `FM11NT082C-NTCZ-DNC-T-G`。复旦微官方技术手册 [FM11NT082C_ps_chs.pdf](https://www.fmsh.com/AjaxFile/DownLoadFile.aspx?FilePath=/UpLoadFile/20230104/FM11NT082C_ps_chs.pdf&fileExt=file) 的规格与本机几乎逐项吻合：
+
+| 项目 | 本机实测 | FM11NT082C 手册 | 判断 |
+| --- | --- | --- | --- |
+| RF 协议 | NFC-A / ISO 14443-3 Type A | ISO/IEC 14443-A，支持 ISO14443-3/4 | 匹配 |
+| UID | 7 字节 | 独立 7-byte UID，出厂不可改写 | 匹配 |
+| EEPROM 总量 | 地址空间至配置区约 1 KiB | 1 KiB（8 Kbit） | 匹配 |
+| 用户区 | CC `E1 10 6D 00`，NDEF 最大 868；I²C 用户区 872 字节 | 用户区 888 字节（RF Block 04h–E1h） | 匹配（NDEF/TLV 头部占用差异） |
+| I²C 写入 | 7-bit `0x57`，两字节地址，16-byte 页写 | 7-bit 从机、400 kHz 推荐、16-byte Page 写 | 匹配 |
+| 中断 | ACPI GPIO IRQ | 芯片 IRQ 引脚，可配置有效电平 | 高度吻合 |
+
+手册还明确说明接触接口和非接触接口共享 EEPROM，接触接口按 16 字节 Page 组织；这正好解释了当前 Linux 实现使用的“两字节地址 + 最多 16 字节、页内写入”的事务格式。芯片的 I²C 地址存放在配置区且可配置，因此 `0x57` 是本机配置值，不能视为该型号固定默认地址。
+
+结论：**FM11NT082C-NTCZ-DNC-T-G 是目前最符合全部实测证据的芯片候选，可信度很高；但在没有拆机读芯片丝印或读取不可变芯片 ID 前，仍应称为“高置信度识别”，不写成绝对确认。** 订货号后缀属于封装/温度/出货选项，不影响上述协议和存储规格判断。
