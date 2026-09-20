@@ -72,8 +72,6 @@ magicbookartd nfc prepare-url 'https://example.com/' url.bin
 magicbookartd nfc prepare-text '你好' text.bin
 ```
 
-通用网址写入、手机读取和恢复原内容已在本机验证；文本编码经过自动测试，尚未单独验证手机显示。详见 [NFC 实验记录](docs/ntag-probe.md) 和 [逆向分析](docs/ntag-reverse-engineering.md)。
-
 ### 输入诊断
 
 ```sh
@@ -101,19 +99,7 @@ cargo clippy --all-targets -- -D warnings
 
 生成的二进制位于 `target/release/magicbookartd`。
 
-### Arch Linux 打包安装
-
-在项目根目录执行：
-
-```sh
-sudo pacman -S --needed base-devel rust
-makepkg -si
-sudo systemctl enable --now magicbookartd.service
-```
-
-`PKGBUILD` 使用当前本地源码，构建临时文件放在 `.makepkg/`。软件包安装到 `/usr/bin`，systemd 单元安装到 `/usr/lib/systemd/system`；配置 `/etc/magicbookartd.toml` 通过 pacman 的 backup 机制保留修改。安装不会自动启用服务。项目目前未声明许可证，该打包文件用于本地构建。
-
-### 手动安装
+### 安装
 
 ```sh
 sudo install -m755 target/release/magicbookartd /usr/local/bin/magicbookartd
@@ -158,11 +144,8 @@ sudo modprobe i2c-dev  # NFC CLI
 
 触摸板参数设置需要目标 hidraw 的写权限；NFC CLI 需要 I²C 设备访问权限。上面的硬件操作示例使用 `sudo`，离线生成镜像、查看帮助和检查配置无需 root。
 
-升级旧版时请同时更新二进制和 systemd 文件：当前服务入口为 `magicbookartd daemon`，不再通过无子命令方式启动。
+升级旧版时请同时更新二进制和 systemd 文件：当前服务入口为 `magicbookartd daemon`.
 
 ## 致谢
 
 - [ZAMBAR：逆向荣耀 Art 14 的压感触摸板](https://zambar.dev/posts/hook-touchpad-of-honor/)：提供触摸板按压灵敏度、震动反馈的 HID 设置协议线索。
-- [Ghidra](https://github.com/NationalSecurityAgency/ghidra)：用于分析 NFC Windows 驱动。
-- [Microsoft Windows Driver Frameworks](https://github.com/microsoft/Windows-Driver-Frameworks)：公开的 WDF 接口定义帮助确认驱动的 I²C 读写路径。
-- Linux 输入子系统、hidraw、uinput、i2c-dev，以及 Rust 开源依赖，为实现这些功能提供基础。
