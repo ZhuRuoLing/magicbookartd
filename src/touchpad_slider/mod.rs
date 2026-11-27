@@ -29,6 +29,7 @@ fn virtual_device() -> io::Result<VirtualDevice> {
         KeyCode::KEY_VOLUMEDOWN,
         KeyCode::KEY_BRIGHTNESSUP,
         KeyCode::KEY_BRIGHTNESSDOWN,
+        KeyCode::KEY_SYSRQ,
     ]
     .into_iter()
     .collect();
@@ -77,8 +78,14 @@ fn read_reports(
                 ));
             }
             Ok(n) => {
-                if let Some(event) = protocol::decode(&buffer[..n]) {
-                    let code = key(event, swap).code();
+                let report = &buffer[..n];
+                let key_code = if protocol::is_knuckle_report(report) {
+                    Some(KeyCode::KEY_SYSRQ)
+                } else {
+                    protocol::decode(report).map(|event| key(event, swap))
+                };
+                if let Some(key_code) = key_code {
+                    let code = key_code.code();
                     // emit appends SYN_REPORT; separate frames ensure a complete key click.
                     output.emit(&[InputEvent::new(EventType::KEY.0, code, 1)])?;
                     output.emit(&[InputEvent::new(EventType::KEY.0, code, 0)])?;

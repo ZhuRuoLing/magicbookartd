@@ -36,6 +36,12 @@ pub fn decode(report: &[u8]) -> Option<SliderEvent> {
     Some(SliderEvent { slider, direction })
 }
 
+pub fn is_knuckle_report(report: &[u8]) -> bool {
+    report.len() == 31
+        && report.starts_with(&[0x0e, 0x06])
+        && report[2..].iter().all(|&byte| byte == 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,5 +98,23 @@ mod tests {
         report[30] = 0;
         report[2] = 3;
         assert_eq!(decode(&report), None);
+    }
+
+    #[test]
+    fn matches_only_the_observed_knuckle_report() {
+        let mut report = [0; 31];
+        report[..2].copy_from_slice(&[0x0e, 0x06]);
+        assert!(is_knuckle_report(&report));
+        assert!(!is_knuckle_report(&report[..30]));
+        report[2] = 1;
+        assert!(!is_knuckle_report(&report));
+        report[2] = 0;
+        report[30] = 1;
+        assert!(!is_knuckle_report(&report));
+        report[30] = 0;
+        report[1] = 3;
+        report[2] = 1;
+        assert!(!is_knuckle_report(&report));
+        assert!(decode(&report).is_some());
     }
 }
