@@ -2,3 +2,11 @@
 
 /.makepkg/
 /*.pkg.tar.*
+
+/dkms/.*.cmd
+/dkms/*.o
+/dkms/*.ko
+/dkms/*.mod
+/dkms/*.mod.c
+/dkms/Module.symvers
+/dkms/modules.order

@@ -93,6 +93,10 @@ magicbookartd capture 60 volume-up captures/volume-up.md
 
 Arch 包安装 XDG 自动启动项，下次登录桌面时生效。当前会话可手动执行 `magicbookartd camera-notify`（无需 sudo；不要与自动启动的实例重复运行）。要关闭此功能，在 daemon 配置中设置 `[camera_notifications]` 下的 `enabled = false` 并重启服务。
 
+### 键盘背光
+
+可选的 C 内核模块将本机键盘背光注册为 Linux 标准 LED，供 UPower 和 GNOME 等桌面使用。桌面只看到关闭、低亮和高亮；硬件自动档回读为关闭。该模块不依赖 `acpi_call` 或 `/dev/mem`，不调整超时。见[构建与加载](docs/keyboard-backlight.md#linux-led-驱动)。
+
 ## 项目结构
 
 - `src/main.rs`：按子命令分派到 daemon 或 CLI。
@@ -100,6 +104,7 @@ Arch 包安装 XDG 自动启动项，下次登录桌面时生效。当前会话�
 - `src/feature/cli/`：触摸板设置、NFC、设备列表、输入采集和会话端 `camera-notify`。
 - `src/common/`：摄像头事件协议、GNU gettext 封装，以及共享的触摸板识别和 HID 报文解码。
 - `po/`：摄像头通知的 GNU gettext 翻译目录。
+- `dkms/`：可独立构建的内核驱动及 DKMS 配置，目前包含键盘背光驱动。
 
 ## 编译安装
 
@@ -107,7 +112,9 @@ Arch 包安装 XDG 自动启动项，下次登录桌面时生效。当前会话�
 
 ### Arch Linux
 
-在仓库根目录运行 `makepkg -si` 安装 `magicbookartd-git`。构建时检出 GitHub 的 `main` 分支，版本形如 `r4.g0233ff0`，分别包含提交数和短提交哈希。已安装 `magicbookartd` 时，`pacman` 会提示替换旧包。
+在仓库根目录运行 `makepkg -s` 构建 `magicbookartd-git` 和可选的 `magicbookartd-dkms-git`，用 `pacman -U` 安装所需的包。构建时检出 GitHub 的 `main` 分支，版本由提交数和短提交哈希组成。已安装 `magicbookartd` 时，`pacman` 会提示替换旧包。
+
+DKMS 子包需要与目标内核匹配的头文件（如 `linux-headers`）。键盘背光模块构建成功后，重启时由 WMI 设备匹配自动加载。这样 UPower 和 GNOME 可以在登录时发现设备，不必依赖热更新。
 
 ### 编译
 
