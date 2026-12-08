@@ -77,6 +77,6 @@ package_magicbookartd-dkms-git() {
 
   cd "$srcdir/$_pkgname/dkms"
   local dest="$pkgdir/usr/src/$_pkgname-$pkgver"
-  install -Dm644 -t "$dest" Makefile honor_kbd_backlight.c
+  install -Dm644 -t "$dest" Makefile honor_kbd_backlight.c honor_boot_logo.c magicbookartd_boot_logo.h
   sed "s/@PKGVER@/$pkgver/g" dkms.conf.in > "$dest/dkms.conf"
 }

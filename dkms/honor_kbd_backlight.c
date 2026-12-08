@@ -8,6 +8,8 @@
 #include <linux/unaligned.h>
 #include <linux/wmi.h>
 
+#include "magicbookartd_boot_logo.h"
+
 #define HONOR_WMI_METHOD_GUID "ABBC0F5B-8EA1-11D1-A000-C90629100000"
 #define HONOR_WMI_EVENT_GUID "ABBC0F5C-8EA1-11D1-A000-C90629100000"
 #define HONOR_WMI_METHOD_ID 1
@@ -62,12 +64,12 @@ static const struct dmi_system_id honor_backlight_dmi[] = {
 	{}
 };
 
-static const struct wmi_device_id honor_backlight_wmi_ids[] = {
+static const struct wmi_device_id magicbookartd_wmi_ids[] = {
 	{ HONOR_WMI_METHOD_GUID },
 	{ HONOR_WMI_EVENT_GUID, &honor_event_device },
 	{}
 };
-MODULE_DEVICE_TABLE(wmi, honor_backlight_wmi_ids);
+MODULE_DEVICE_TABLE(wmi, magicbookartd_wmi_ids);
 
 static int honor_call(struct honor_backlight *backlight, u8 command, u8 mode)
 {
@@ -225,33 +227,40 @@ static int honor_backlight_probe(struct wmi_device *wdev, const void *context)
 	backlight->led.brightness = level;
 
 	ret = devm_led_classdev_register(dev, &backlight->led);
-	if (ret || !IS_ENABLED(CONFIG_LEDS_BRIGHTNESS_HW_CHANGED))
-		return ret;
-
-	ret = devm_add_action_or_reset(dev, honor_backlight_unpublish, backlight);
 	if (ret)
 		return ret;
 
-	mutex_lock(&honor_event_lock);
-	if (honor_event_target)
-		ret = -EBUSY;
-	else
-		honor_event_target = backlight;
-	mutex_unlock(&honor_event_lock);
+	if (IS_ENABLED(CONFIG_LEDS_BRIGHTNESS_HW_CHANGED)) {
+		ret = devm_add_action_or_reset(dev, honor_backlight_unpublish, backlight);
+		if (ret)
+			return ret;
 
-	return ret;
+		mutex_lock(&honor_event_lock);
+		if (honor_event_target)
+			ret = -EBUSY;
+		else
+			honor_event_target = backlight;
+		mutex_unlock(&honor_event_lock);
+		if (ret)
+			return ret;
+	}
+
+	ret = magicbookartd_boot_logo_register(wdev);
+	if (ret)
+		dev_warn(dev, "cannot register boot logo device: %d\n", ret);
+	return 0;
 }
 
-static struct wmi_driver honor_backlight_driver = {
+static struct wmi_driver magicbookartd_wmi_driver = {
 	.driver = {
-		.name = "honor-kbd-backlight",
+		.name = "magicbookartd-wmi",
 	},
-	.id_table = honor_backlight_wmi_ids,
+	.id_table = magicbookartd_wmi_ids,
 	.min_event_size = sizeof(__le32),
 	.probe = honor_backlight_probe,
 	.notify_new = honor_backlight_notify,
 };
-module_wmi_driver(honor_backlight_driver);
+module_wmi_driver(magicbookartd_wmi_driver);
 
-MODULE_DESCRIPTION("HONOR MagicBook Art keyboard backlight");
+MODULE_DESCRIPTION("HONOR MagicBook Art WMI driver");
 MODULE_LICENSE("GPL");

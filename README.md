@@ -104,7 +104,7 @@ Arch 包安装 XDG 自动启动项，下次登录桌面时生效。当前会话�
 - `src/feature/cli/`：触摸板设置、NFC、设备列表、输入采集和会话端 `camera-notify`。
 - `src/common/`：摄像头事件协议、GNU gettext 封装，以及共享的触摸板识别和 HID 报文解码。
 - `po/`：摄像头通知的 GNU gettext 翻译目录。
-- `dkms/`：可独立构建的内核驱动及 DKMS 配置，目前包含键盘背光驱动。
+- `dkms/`：`magicbookartd_wmi` 内核模块及 DKMS 配置，目前提供键盘背光功能。
 
 ## 编译安装
 

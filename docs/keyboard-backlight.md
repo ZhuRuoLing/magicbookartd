@@ -64,7 +64,7 @@ DSDT 还定义了 `_Q62`。它根据 `KBMF` 发送 WMI 事件，`0x02`、`0x03`�
 
 ## Linux LED 驱动
 
-`dkms/honor_kbd_backlight.c` 中的 C 模块绑定机器的 WMI 方法节点，通过内核 WMI API 调用 `GKBM` 和 `SKBM`。它通过 WMI 总线事件节点接收背光通知，与 `huawei_wmi` 的旧式事件回调并存。不需要 `acpi_call`，也不直接访问 `/dev/mem`。模块只匹配 `HONOR MRA-XXX / M1020`。
+`magicbookartd_wmi` 模块绑定机器的 WMI 方法节点，背光功能在 `dkms/honor_kbd_backlight.c` 中通过内核 WMI API 调用 `GKBM` 和 `SKBM`。它通过 WMI 总线事件节点接收背光通知，与 `huawei_wmi` 的旧式事件回调并存。不需要 `acpi_call`，也不直接访问 `/dev/mem`。模块只匹配 `HONOR MRA-XXX / M1020`。
 
 设备注册为 `/sys/class/leds/honor::kbd_backlight`，`max_brightness=2`。关闭、低亮、高亮对应标准值 `0`、`1`、`2`。自动档不会被写入，固件返回 `0x10` 时向桌面报告为关闭。写入 `0` 则真正设置关闭档 `0x02`。超时不受影响。
 
@@ -74,10 +74,12 @@ DSDT 还定义了 `_Q62`。它根据 `KBMF` 发送 WMI 事件，`0x02`、`0x03`�
 
 ```sh
 make -C "/usr/lib/modules/$(uname -r)/build" M="$PWD/dkms" modules
-sudo insmod dkms/honor_kbd_backlight.ko
+sudo insmod dkms/magicbookartd_wmi.ko
 cat /sys/class/leds/honor::kbd_backlight/{brightness,max_brightness}
-sudo rmmod honor_kbd_backlight
+sudo rmmod magicbookartd_wmi
 ```
+
+从旧版手动切换时，先卸载 `honor_kbd_backlight`，释放它绑定的 WMI 设备，再加载 `magicbookartd_wmi`。
 
 Arch 上可安装独立的 `magicbookartd-dkms-git` 子包。它不依赖 Rust 后台服务，DKMS 在有匹配头文件的内核上构建和更新模块，重启后由 WMI 设备匹配自动加载。手动加载时，已启动的 GNOME 会话可能没有刷新背光控件，可以重新登录再验证。
 
