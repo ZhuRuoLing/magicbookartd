@@ -1,8 +1,10 @@
-pub mod protocol;
-
-use crate::config::TouchpadSlider;
+use super::config::TouchpadSlider;
+use crate::common::{
+    touchpad_device,
+    touchpad_protocol::{self as protocol, Direction, Slider, SliderEvent},
+};
+use anyhow::{Context, Result};
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode, uinput::VirtualDevice};
-use protocol::{Direction, Slider, SliderEvent};
 use std::{
     fs::{File, OpenOptions},
     io::{self, Read},
@@ -102,34 +104,32 @@ fn read_reports(
     Ok(())
 }
 
-pub fn run(config: TouchpadSlider, stop: &AtomicBool) -> io::Result<()> {
+pub(super) fn run(config: TouchpadSlider, stop: &AtomicBool) -> Result<()> {
     // Keep one virtual device across HID reconnections; no duplicate desktop devices.
-    let mut output = virtual_device().map_err(|e| {
-        io::Error::new(
-            e.kind(),
-            format!("touchpad_slider: cannot create /dev/uinput device: {e}"),
-        )
-    })?;
+    let mut output =
+        virtual_device().context("touchpad_slider: cannot create /dev/uinput device")?;
     eprintln!(
         "touchpad_slider: started, swap_left_right={}",
         config.swap_left_right
     );
     let mut last_error = String::new();
     while !stop.load(Ordering::Relaxed) {
-        let result = (|| -> io::Result<()> {
-            let path = crate::touchpad_device::discover()?.ok_or_else(|| {
-                io::Error::new(io::ErrorKind::NotFound, "waiting for TOPS0102 35CC:0104")
-            })?;
+        let result = (|| -> Result<()> {
+            let path = touchpad_device::discover()
+                .context("cannot discover the TOPS0102 touchpad")?
+                .context("waiting for TOPS0102 35CC:0104")?;
             let mut file = OpenOptions::new()
                 .read(true)
                 .custom_flags(libc::O_NONBLOCK)
-                .open(&path)?;
+                .open(&path)
+                .with_context(|| format!("cannot open {}", path.display()))?;
             eprintln!("touchpad_slider: listening on {}", path.display());
             last_error.clear();
             read_reports(&mut file, &mut output, config.swap_left_right, stop)
+                .with_context(|| format!("cannot process reports from {}", path.display()))
         })();
         if let Err(error) = result {
-            let message = error.to_string();
+            let message = format!("{error:#}");
             if message != last_error {
                 eprintln!("touchpad_slider: {message}; retrying in 2 seconds");
                 last_error = message;

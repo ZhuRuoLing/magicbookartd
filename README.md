@@ -6,6 +6,8 @@
 
 目前基于型号MRA-XXX的 `TOPS0102 35CC:0104` 触摸板和 `NTAG0001` NFC 设备开发、验证，其他机型及固件版本的兼容性尚未确认。
 
+可拆卸摄像头的 ACPI 字段、收纳状态和朝向实测见[磁吸摄像头调查](docs/camera-acpi.md)。
+
 ## 功能
 
 ### 触摸板滑条
@@ -83,14 +85,35 @@ magicbookartd capture 60 volume-up captures/volume-up.md
 
 无参数运行显示帮助；`daemon`、`touchpad`、`nfc` 均提供 `--help`。独立 CLI 命令不读取 daemon 配置。
 
+### 磁吸摄像头通知
+
+默认开启三条通知：已弹出、已收纳、已接入并显示朝向。弹出与收纳由 ACPI WMI 通知触发，磁吸接入由 USB 枚举触发；翻面不单独弹通知，但重新接入时显示新朝向。详见[磁吸摄像头调查](docs/camera-acpi.md)。
+
+摄像头状态读取仅在已验证的 `MRA-XXX`、BIOS `3.05` 上启用。系统服务通过本机套接字将事件传给用户会话，桌面端通过 `notify-send` 发送标准 D-Bus 通知，需安装对应工具（Arch Linux 为 `libnotify`）。文案通过 GNU gettext 跟随会话语言，支持简体中文和繁体中文，缺少翻译时回退到英文原文。
+
+Arch 包安装 XDG 自动启动项，下次登录桌面时生效。当前会话可手动执行 `magicbookartd camera-notify`（无需 sudo；不要与自动启动的实例重复运行）。要关闭此功能，在 daemon 配置中设置 `[camera_notifications]` 下的 `enabled = false` 并重启服务。
+
+## 项目结构
+
+- `src/main.rs`：按子命令分派到 daemon 或 CLI。
+- `src/feature/daemon/`：后台服务、配置、触摸板按键和摄像头事件采集。
+- `src/feature/cli/`：触摸板设置、NFC、设备列表、输入采集和会话端 `camera-notify`。
+- `src/common/`：摄像头事件协议、GNU gettext 封装，以及共享的触摸板识别和 HID 报文解码。
+- `po/`：摄像头通知的 GNU gettext 翻译目录。
+
 ## 编译安装
 
 需要 Linux、支持 Rust edition 2024 的 Rust 工具链，以及内核的 hidraw、uinput 和 i2c-dev 支持。
+
+### Arch Linux
+
+在仓库根目录运行 `makepkg -si` 安装 `magicbookartd-git`。构建时检出 GitHub 的 `main` 分支，版本形如 `r4.g0233ff0`，分别包含提交数和短提交哈希。已安装 `magicbookartd` 时，`pacman` 会提示替换旧包。
 
 ### 编译
 
 ```sh
 cargo build --release
+make -C po   # 需要 GNU gettext 的 msgfmt；不构建翻译时通知使用英文
 
 # 检查与测试
 cargo test
@@ -103,12 +126,16 @@ cargo clippy --all-targets -- -D warnings
 
 ```sh
 sudo install -m755 target/release/magicbookartd /usr/local/bin/magicbookartd
+sudo make -C po install PREFIX=/usr/local
 
 # 首次安装复制配置；升级时保留已经修改过的配置
 sudo install -m644 config/magicbookartd.toml /etc/magicbookartd.toml
 
 sudo install -m644 systemd/magicbookartd.service /etc/systemd/system/magicbookartd.service
 sudo systemctl daemon-reload
+
+# 可选：自动启动登录用户的摄像头通知进程
+sudo install -Dm644 systemd/magicbookartd-camera-notify.desktop /etc/xdg/autostart/magicbookartd-camera-notify.desktop
 ```
 
 检查配置并启动服务：

@@ -1,5 +1,6 @@
-use crate::touchpad_slider::protocol as sliders;
+use crate::common::{touchpad_device, touchpad_protocol};
 
+use anyhow::{Context, Result, bail};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
@@ -14,31 +15,30 @@ struct Source {
     file: File,
     raw: bool,
 }
-fn discover() -> io::Result<Vec<(PathBuf, bool)>> {
+fn discover() -> Result<Vec<(PathBuf, bool)>> {
     let mut devices = Vec::new();
-    for entry in fs::read_dir("/sys/class/hidraw")? {
-        let entry = entry?;
-        let info = fs::read_to_string(entry.path().join("device/uevent"))?;
-        if info.lines().any(|l| l == "HID_ID=0018:000035CC:00000104") {
+    for entry in fs::read_dir("/sys/class/hidraw").context("read directory /sys/class/hidraw")? {
+        let entry = entry.context("read entry in /sys/class/hidraw")?;
+        let path = entry.path().join("device/uevent");
+        let info = fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
+        if touchpad_device::matches_hid(&info) {
             devices.push((PathBuf::from("/dev").join(entry.file_name()), true));
         }
     }
-    for entry in fs::read_dir("/sys/class/input")? {
-        let entry = entry?;
+    for entry in fs::read_dir("/sys/class/input").context("read directory /sys/class/input")? {
+        let entry = entry.context("read entry in /sys/class/input")?;
         if !entry.file_name().to_string_lossy().starts_with("event") {
             continue;
         }
-        let name = fs::read_to_string(entry.path().join("device/name"))?;
+        let path = entry.path().join("device/name");
+        let name = fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
         if name.contains("TOPS0102:00 35CC:0104") {
             devices.push((PathBuf::from("/dev/input").join(entry.file_name()), false));
         }
     }
     devices.sort();
     if devices.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "TOPS0102 35CC:0104 not found",
-        ));
+        bail!("TOPS0102 35CC:0104 not found");
     }
     Ok(devices)
 }
@@ -53,7 +53,7 @@ fn key_name(code: u16) -> &'static str {
     }
 }
 fn raw_description(bytes: &[u8]) -> String {
-    if let Some(event) = sliders::decode(bytes) {
+    if let Some(event) = touchpad_protocol::decode(bytes) {
         return format!("slider={:?} direction={:?}", event.slider, event.direction);
     }
     if bytes.len() == 3 && bytes[0] == 8 {
@@ -76,8 +76,8 @@ fn raw_description(bytes: &[u8]) -> String {
         }
     }
 }
-pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
-    if args.get(1).map(String::as_str) == Some("list") {
+pub fn run(args: &[String]) -> Result<()> {
+    if args.first().map(String::as_str) == Some("list") {
         for (path, raw) in discover()? {
             println!(
                 "{} {}",
@@ -87,12 +87,15 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
         }
         return Ok(());
     }
-    if args.len() != 5 || args[1] != "capture" {
-        return Err("Usage: magicbookartd list | capture SECONDS LABEL OUTPUT.md".into());
-    }
-    let seconds: u64 = args[2].parse()?;
+    let (seconds, label, output) = match args {
+        [command, seconds, label, output] if command == "capture" => (seconds, label, output),
+        _ => bail!("Usage: magicbookartd list | capture SECONDS LABEL OUTPUT.md"),
+    };
+    let seconds: u64 = seconds
+        .parse()
+        .with_context(|| format!("parse capture duration SECONDS {seconds:?}"))?;
     if seconds == 0 {
-        return Err("SECONDS must be positive".into());
+        bail!("SECONDS must be positive");
     }
     let mut sources = Vec::new();
     for (path, raw) in discover()? {
@@ -100,29 +103,32 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
             .read(true)
             .custom_flags(0x800)
             .open(&path)
-            .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
+            .with_context(|| format!("open capture source {} for reading", path.display()))?;
         sources.push(Source { path, file, raw });
     }
     let mut out = OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&args[4])?;
+        .open(output)
+        .with_context(|| format!("create capture output {output:?}"))?;
     writeln!(
         out,
         "# Input capture\n\nLabel: {}\n\nStart Unix ms: {}\n\nDuration requested: {seconds}s\n\nSources: {}\n\n```text",
-        args[3].replace(['\n', '\r', '`'], " "),
-        SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis(),
+        label.replace(['\n', '\r', '`'], " "),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .context("compute capture start time since the Unix epoch")?
+            .as_millis(),
         sources
             .iter()
             .map(|s| s.path.display().to_string())
             .collect::<Vec<_>>()
             .join(", ")
-    )?;
-    out.flush()?;
-    eprintln!(
-        "READY: {} seconds, label={}, output={}",
-        seconds, args[3], args[4]
-    );
+    )
+    .with_context(|| format!("write capture header to {output:?}"))?;
+    out.flush()
+        .with_context(|| format!("flush capture output {output:?}"))?;
+    eprintln!("READY: {seconds} seconds, label={label}, output={output}");
     let start = Instant::now();
     let mut count = 0u64;
     let mut buf = [0u8; 4096];
@@ -137,7 +143,7 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
                 event_size * (buf.len() / event_size)
             };
             match source.file.read(&mut buf[..read_len]) {
-                Ok(0) => return Err(format!("{} disconnected", source.path.display()).into()),
+                Ok(0) => bail!("{} disconnected", source.path.display()),
                 Ok(n) => {
                     let elapsed = start.elapsed().as_micros();
                     if source.raw {
@@ -151,11 +157,12 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
                             "{elapsed:012}us {} {hex} | {}",
                             source.path.display(),
                             raw_description(&buf[..n])
-                        )?;
+                        )
+                        .with_context(|| format!("write capture record to {output:?}"))?;
                         count += 1;
                     } else {
                         if n % event_size != 0 {
-                            return Err("partial input_event".into());
+                            bail!("partial input_event from {}", source.path.display());
                         }
                         for event in buf[..n].chunks_exact(event_size) {
                             let kind = u16::from_ne_bytes(event[offset..offset + 2].try_into()?);
@@ -174,16 +181,21 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
                                 out,
                                 "{elapsed:012}us {} type={kind} code={code} value={value} {name}",
                                 source.path.display()
-                            )?;
+                            )
+                            .with_context(|| format!("write capture record to {output:?}"))?;
                             count += 1;
                         }
                     }
-                    out.flush()?;
+                    out.flush()
+                        .with_context(|| format!("flush capture output {output:?}"))?;
                 }
                 Err(e)
                     if e.kind() == io::ErrorKind::WouldBlock
                         || e.kind() == io::ErrorKind::Interrupted => {}
-                Err(e) => return Err(e.into()),
+                Err(e) => {
+                    return Err(e)
+                        .with_context(|| format!("read capture source {}", source.path.display()));
+                }
             }
         }
         thread::sleep(Duration::from_millis(2));
@@ -191,7 +203,8 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     writeln!(
         out,
         "```\n\nRecords: {count}\n\nCapture completed normally."
-    )?;
+    )
+    .with_context(|| format!("write capture footer to {output:?}"))?;
     eprintln!("DONE: {count} records");
     Ok(())
 }

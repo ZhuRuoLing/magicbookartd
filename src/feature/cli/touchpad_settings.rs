@@ -1,7 +1,7 @@
 //! Vendor output report described by ZAMBAR:
 //! https://zambar.dev/posts/hook-touchpad-of-honor/
+use anyhow::{Context, Result, bail};
 use std::{
-    error::Error,
     fs::OpenOptions,
     io::{self, Write},
 };
@@ -25,7 +25,7 @@ enum Setting {
     Vibration,
 }
 
-fn parse(args: &[String]) -> Result<Command, String> {
+fn parse(args: &[String]) -> Result<Command> {
     let mut positional = Vec::new();
     let mut dry_run = false;
     for arg in args {
@@ -36,18 +36,18 @@ fn parse(args: &[String]) -> Result<Command, String> {
         }
     }
     if positional.len() != 2 {
-        return Err(HELP.into());
+        bail!(HELP);
     }
     let setting = match positional[0] {
         "sensitivity" => Setting::Sensitivity,
         "vibration" => Setting::Vibration,
-        other => return Err(format!("unknown touchpad setting: {other}\n{HELP}")),
+        other => bail!("unknown touchpad setting: {other}\n{HELP}"),
     };
     let level = match positional[1] {
         "0" => 0,
         "1" => 1,
         "2" => 2,
-        other => return Err(format!("invalid level {other:?}: expected 0, 1 or 2")),
+        other => bail!("invalid level {other:?}: expected 0, 1 or 2"),
     };
     Ok(Command {
         setting,
@@ -85,7 +85,7 @@ fn send(writer: &mut impl Write, bytes: &[u8; 9]) -> io::Result<()> {
     }
 }
 
-pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
+pub fn run(args: &[String]) -> Result<()> {
     if args.len() == 1 && matches!(args[0].as_str(), "-h" | "--help") {
         println!("{HELP}");
         return Ok(());
@@ -103,14 +103,19 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
         );
         return Ok(());
     }
-    let path = crate::touchpad_device::discover()?.ok_or("TOPS0102 35CC:0104 not found")?;
-    let mut file = OpenOptions::new().write(true).open(&path).map_err(|e| {
-        format!(
-            "{}: {e}; write access to this HID device is required",
-            path.display()
-        )
-    })?;
-    send(&mut file, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    let path = crate::common::touchpad_device::discover()
+        .context("discover touchpad HID device in /sys/class/hidraw")?
+        .context("TOPS0102 35CC:0104 not found")?;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .with_context(|| {
+            format!(
+                "open {} for writing (write access to this HID device is required)",
+                path.display()
+            )
+        })?;
+    send(&mut file, &bytes).with_context(|| format!("write HID report to {}", path.display()))?;
     println!(
         "Sent {:?} level {} to {} (9 bytes; no hardware readback available)",
         command.setting,

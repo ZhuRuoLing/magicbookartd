@@ -8,6 +8,7 @@ ExecStart=/usr/local/bin/magicbookartd daemon -c /etc/magicbookartd.toml
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=5
+RuntimeDirectory=magicbookartd
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

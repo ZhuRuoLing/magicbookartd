@@ -1,0 +1,23 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: magicbookartd\n"
+"PO-Revision-Date: 2026-12-08 00:00+0000\n"
+"Last-Translator: magicbookartd contributors\n"
+"Language-Team: Traditional Chinese\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Camera ejected"
+msgstr "攝影機已彈出"
+
+msgid "Camera stowed"
+msgstr "攝影機已收納"
+
+msgid "Camera connected, facing the user"
+msgstr "攝影機已接入，朝向使用者"
+
+msgid "Camera connected, facing away from the user"
+msgstr "攝影機已接入，朝向 A 面"

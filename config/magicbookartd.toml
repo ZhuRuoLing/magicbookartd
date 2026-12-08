@@ -2,3 +2,6 @@
 enabled = true
 # false: 左侧亮度、右侧音量；true: 左侧音量、右侧亮度。
 swap_left_right = false
+
+[camera_notifications]
+enabled = true

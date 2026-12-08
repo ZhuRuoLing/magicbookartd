@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=MagicBook Art Camera Notifications
+Exec=magicbookartd camera-notify
+TryExec=magicbookartd
+NoDisplay=true
