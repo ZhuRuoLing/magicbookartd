@@ -5,9 +5,11 @@
 #include <linux/mutex.h>
 #include <linux/slab.h>
 #include <linux/types.h>
+#include <linux/unaligned.h>
 #include <linux/wmi.h>
 
 #define HONOR_WMI_METHOD_GUID "ABBC0F5B-8EA1-11D1-A000-C90629100000"
+#define HONOR_WMI_EVENT_GUID "ABBC0F5C-8EA1-11D1-A000-C90629100000"
 #define HONOR_WMI_METHOD_ID 1
 #define HONOR_WMI_KEYBOARD_GROUP 0x06
 #define HONOR_WMI_GET_MODE 0x13
@@ -25,6 +27,13 @@ enum honor_led_level {
 	HONOR_LED_HIGH = 2,
 };
 
+enum honor_backlight_event {
+	HONOR_EVENT_OFF = 0x2b1,
+	HONOR_EVENT_LOW = 0x2b2,
+	HONOR_EVENT_HIGH = 0x2b3,
+	HONOR_EVENT_AUTO = 0x2b4,
+};
+
 struct honor_wmi_reply {
 	__le32 reserved;
 	u8 status;
@@ -37,6 +46,10 @@ struct honor_backlight {
 	struct mutex lock;
 	struct wmi_device *wdev;
 };
+
+static DEFINE_MUTEX(honor_event_lock);
+static struct honor_backlight *honor_event_target;
+static const bool honor_event_device = true;
 
 static const struct dmi_system_id honor_backlight_dmi[] = {
 	{
@@ -51,6 +64,7 @@ static const struct dmi_system_id honor_backlight_dmi[] = {
 
 static const struct wmi_device_id honor_backlight_wmi_ids[] = {
 	{ HONOR_WMI_METHOD_GUID },
+	{ HONOR_WMI_EVENT_GUID, &honor_event_device },
 	{}
 };
 MODULE_DEVICE_TABLE(wmi, honor_backlight_wmi_ids);
@@ -142,14 +156,54 @@ static int honor_brightness_set(struct led_classdev *led, enum led_brightness le
 	return ret;
 }
 
+static void honor_backlight_notify(struct wmi_device *wdev, const struct wmi_buffer *event)
+{
+	struct honor_backlight *backlight;
+	unsigned int level;
+
+	if (event->length != sizeof(__le32))
+		return;
+
+	switch (get_unaligned_le32(event->data)) {
+	case HONOR_EVENT_OFF:
+	case HONOR_EVENT_AUTO:
+		level = LED_OFF;
+		break;
+	case HONOR_EVENT_LOW:
+		level = HONOR_LED_LOW;
+		break;
+	case HONOR_EVENT_HIGH:
+		level = HONOR_LED_HIGH;
+		break;
+	default:
+		return;
+	}
+
+	mutex_lock(&honor_event_lock);
+	backlight = honor_event_target;
+	if (backlight && backlight->wdev->dev.parent == wdev->dev.parent)
+		led_classdev_notify_brightness_hw_changed(&backlight->led, level);
+	mutex_unlock(&honor_event_lock);
+}
+
+static void honor_backlight_unpublish(void *data)
+{
+	mutex_lock(&honor_event_lock);
+	if (honor_event_target == data)
+		honor_event_target = NULL;
+	mutex_unlock(&honor_event_lock);
+}
+
 static int honor_backlight_probe(struct wmi_device *wdev, const void *context)
 {
 	struct device *dev = &wdev->dev;
 	struct honor_backlight *backlight;
-	int level;
+	int level, ret;
 
 	if (!dmi_check_system(honor_backlight_dmi))
 		return -ENODEV;
+	if (context == &honor_event_device)
+		return IS_ENABLED(CONFIG_LEDS_BRIGHTNESS_HW_CHANGED) ? 0 : -ENODEV;
 
 	backlight = devm_kzalloc(dev, sizeof(*backlight), GFP_KERNEL);
 	if (!backlight)
@@ -162,13 +216,30 @@ static int honor_backlight_probe(struct wmi_device *wdev, const void *context)
 	backlight->led.brightness_get = honor_brightness_get;
 	backlight->led.brightness_set_blocking = honor_brightness_set;
 	backlight->led.flags = LED_RETAIN_AT_SHUTDOWN;
+	if (IS_ENABLED(CONFIG_LEDS_BRIGHTNESS_HW_CHANGED))
+		backlight->led.flags |= LED_BRIGHT_HW_CHANGED;
 
 	level = honor_brightness_get(&backlight->led);
 	if (level < 0)
 		return dev_err_probe(dev, level, "cannot read initial keyboard backlight mode\n");
 	backlight->led.brightness = level;
 
-	return devm_led_classdev_register(dev, &backlight->led);
+	ret = devm_led_classdev_register(dev, &backlight->led);
+	if (ret || !IS_ENABLED(CONFIG_LEDS_BRIGHTNESS_HW_CHANGED))
+		return ret;
+
+	ret = devm_add_action_or_reset(dev, honor_backlight_unpublish, backlight);
+	if (ret)
+		return ret;
+
+	mutex_lock(&honor_event_lock);
+	if (honor_event_target)
+		ret = -EBUSY;
+	else
+		honor_event_target = backlight;
+	mutex_unlock(&honor_event_lock);
+
+	return ret;
 }
 
 static struct wmi_driver honor_backlight_driver = {
@@ -176,7 +247,9 @@ static struct wmi_driver honor_backlight_driver = {
 		.name = "honor-kbd-backlight",
 	},
 	.id_table = honor_backlight_wmi_ids,
+	.min_event_size = sizeof(__le32),
 	.probe = honor_backlight_probe,
+	.notify_new = honor_backlight_notify,
 };
 module_wmi_driver(honor_backlight_driver);
 

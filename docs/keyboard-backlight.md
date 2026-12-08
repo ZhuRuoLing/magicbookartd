@@ -64,9 +64,11 @@ DSDT 还定义了 `_Q62`。它根据 `KBMF` 发送 WMI 事件，`0x02`、`0x03`�
 
 ## Linux LED 驱动
 
-`dkms/honor_kbd_backlight.c` 中的 C 模块绑定机器的 WMI 方法节点，通过内核 WMI API 调用 `GKBM` 和 `SKBM`。它不接管 WMI 事件节点，不需要 `acpi_call`，也不直接访问 `/dev/mem`。模块只匹配 `HONOR MRA-XXX / M1020`。
+`dkms/honor_kbd_backlight.c` 中的 C 模块绑定机器的 WMI 方法节点，通过内核 WMI API 调用 `GKBM` 和 `SKBM`。它通过 WMI 总线事件节点接收背光通知，与 `huawei_wmi` 的旧式事件回调并存。不需要 `acpi_call`，也不直接访问 `/dev/mem`。模块只匹配 `HONOR MRA-XXX / M1020`。
 
 设备注册为 `/sys/class/leds/honor::kbd_backlight`，`max_brightness=2`。关闭、低亮、高亮对应标准值 `0`、`1`、`2`。自动档不会被写入，固件返回 `0x10` 时向桌面报告为关闭。写入 `0` 则真正设置关闭档 `0x02`。超时不受影响。
+
+在 Arch Linux `7.3.7-arch1-1` 上，用快捷键实测到 WMI 通知 `0xA0` 的四种 `_WED` 载荷：`0x2B1`（关）、`0x2B2`（低）、`0x2B3`（高）、`0x2B4`（自动）。启用了 `CONFIG_LEDS_BRIGHTNESS_HW_CHANGED` 时，驱动订阅这些事件，通过 `brightness_hw_changed` 通知 UPower，自动仍上报为 `0`。此路径只发通知，不再次写固件；其他 WMI 事件不处理。换载新版模块后，实测 UPower 发出亮度为 `0`、`1`、`2` 的 `BrightnessChangedWithSource`（来源为 `internal`），用户确认 GNOME 显示了亮度提示条。
 
 在仓库根目录构建和临时加载；需要与运行内核匹配的头文件，以及内核的 ACPI WMI（提供 `wmidev_invoke_method`）和 LED class 支持。启用了模块 BTF 的内核还需要 `pahole`；只做功能测试时可给 `make` 传 `CONFIG_DEBUG_INFO_BTF_MODULES=` 跳过模块 BTF。
 
