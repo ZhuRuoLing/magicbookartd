@@ -1,7 +1,7 @@
 pkgbase=magicbookartd-git
 pkgname=('magicbookartd-git' 'magicbookartd-dkms-git')
 _pkgname=magicbookartd
-pkgver=r4.g0233ff0
+pkgver=r6.g086c36f
 pkgrel=1
 pkgdesc='HONOR MagicBook Art touchpad slider daemon and NFC tools'
 arch=('x86_64')
