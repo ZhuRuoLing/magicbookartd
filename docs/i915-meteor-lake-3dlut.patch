@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] drm/i915: expose plane 3D LUT on Meteor Lake for testing
+
+The plane color pipeline currently exposes the 3D LUT only when the display
+version is 35 or newer. The existing 3D LUT programming path supports display
+version 12 and newer on pipes A and B. Expose the existing colorop pipeline
+on Meteor Lake display version 14 so the hardware path can be tested.
+
+Add display version 14 while retaining support for version 35 and newer. The
+additional enablement remains limited to the primary plane. It does not
+establish that LUT interpolation, channel ordering, or power-state recovery
+match the userspace expectations.
+
+Base: Arch Linux linux v7.3.7-arch1, commit
+204f2ceb8d9107233807e5772c57c361fa8c6f48
+
+---
+ drivers/gpu/drm/i915/display/intel_color_pipeline.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/i915/display/intel_color_pipeline.c b/drivers/gpu/drm/i915/display/intel_color_pipeline.c
+index 6cf8080..0000000 100644
+--- a/drivers/gpu/drm/i915/display/intel_color_pipeline.c
++++ b/drivers/gpu/drm/i915/display/intel_color_pipeline.c
+@@ -46,6 +46,7 @@ static const enum intel_color_block hdr_plane_pipeline[] = {
+ static bool plane_has_3dlut(struct intel_display *display, enum pipe pipe,
+ 			    struct drm_plane *plane)
+ {
+-	return (DISPLAY_VER(display) >= 35 &&
++	return ((DISPLAY_VER(display) == 14 ||
++		 DISPLAY_VER(display) >= 35) &&
+ 		intel_color_crtc_has_3dlut(display, pipe) &&
+ 		plane->type == DRM_PLANE_TYPE_PRIMARY);
+ }
+-- 
+2.52.0

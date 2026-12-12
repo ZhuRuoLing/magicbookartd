@@ -61,7 +61,7 @@
 
 ## EC 声明原文
 
-本机 DSDT（`MTL`）中 `\_SB.PC00.LPCB.H_EC` 下的 `ERAM` 区域与完整字段声明，原样摘自 `iasl` 反编译输出。
+本机 DSDT（`MTL`）中 `\_SB.PC00.LPCB.H_EC` 下的 `ERAM` 区域与完整字段声明，原样摘自 `iasl` 反编译输出。各字段的偏移、用途、WMI 调用和推断依据见 [ACPI 设备与 EC 字段对照](acpi-ec.md)。
 
 ```asl
             OperationRegion (ERAM, SystemMemory, 0xFE0B0300, 0x0100)

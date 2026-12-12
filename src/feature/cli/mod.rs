@@ -1,5 +1,6 @@
 mod camera_notify;
 mod capture;
+mod drm;
 mod nfc;
 mod touchpad_settings;
 
@@ -15,6 +16,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
         }
         Some("touchpad") => touchpad_settings::run(&args[1..]),
         Some("nfc") => nfc::run(&args[1..]),
+        Some("drm-direct-test") => drm::run(&args[1..]),
         Some("list" | "capture") => capture::run(args),
         Some("camera-notify") => camera_notify::run(&args[1..]),
         Some(other) => bail!("unknown command: {other}\n{HELP}"),

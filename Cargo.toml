@@ -7,6 +7,8 @@ edition = "2024"
 anyhow = "1"
 evdev = "0.13.2"
 libc = "0.2.189"
+png = "0.17.16"
+roxmltree = "0.20.0"
 serde = { version = "1.0.229", features = ["derive"] }
 signal-hook = "0.4.4"
 toml = "1.1.6"

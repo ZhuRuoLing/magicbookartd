@@ -8,7 +8,7 @@ arch=('x86_64')
 url='https://github.com/ZhuRuoLing/magicbookartd'
 # No license has been declared by this project yet.
 license=()
-makedepends=('cargo' 'git' 'gettext' 'make')
+makedepends=('cargo' 'git' 'gettext' 'libdrm' 'make')
 options=('!lto' '!debug')
 source=("$_pkgname::git+$url.git#branch=main")
 sha256sums=('SKIP')
@@ -50,7 +50,7 @@ check() {
 }
 
 package_magicbookartd-git() {
-  depends=('glibc' 'gcc-libs')
+  depends=('glibc' 'gcc-libs' 'libdrm')
   optdepends=('systemd: run the daemon as a system service'
               'libnotify: display camera notifications in the desktop session'
               'magicbookartd-dkms: optional MagicBook Art kernel drivers')

@@ -10,3 +10,4 @@
 /dkms/*.mod.c
 /dkms/Module.symvers
 /dkms/modules.order
+/.run
